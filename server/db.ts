@@ -1,6 +1,6 @@
-import { eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { InsertUser, users } from "../drizzle/schema";
+import { InsertUser, users, stories, panels, dailyPanelSubmissions, InsertStory, InsertPanel, InsertDailyPanelSubmission } from "../drizzle/schema";
 import { ENV } from './_core/env';
 
 let _db: ReturnType<typeof drizzle> | null = null;
@@ -89,4 +89,193 @@ export async function getUserByOpenId(openId: string) {
   return result.length > 0 ? result[0] : undefined;
 }
 
-// TODO: add feature queries here as your schema grows.
+// Story queries
+export async function createStory(story: InsertStory) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  
+  const result = await db.insert(stories).values(story);
+  return result;
+}
+
+export async function getAllStories() {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  
+  const result = await db
+    .select({
+      id: stories.id,
+      title: stories.title,
+      description: stories.description,
+      status: stories.status,
+      createdAt: stories.createdAt,
+      updatedAt: stories.updatedAt,
+      creatorId: stories.creatorId,
+      creatorName: users.name,
+      panelCount: sql<number>`(SELECT COUNT(*) FROM ${panels} WHERE ${panels.storyId} = ${stories.id})`,
+    })
+    .from(stories)
+    .leftJoin(users, eq(stories.creatorId, users.id))
+    .orderBy(desc(stories.updatedAt));
+  
+  return result;
+}
+
+export async function getStoryById(storyId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  
+  const result = await db
+    .select({
+      id: stories.id,
+      title: stories.title,
+      description: stories.description,
+      status: stories.status,
+      createdAt: stories.createdAt,
+      updatedAt: stories.updatedAt,
+      creatorId: stories.creatorId,
+      creatorName: users.name,
+    })
+    .from(stories)
+    .leftJoin(users, eq(stories.creatorId, users.id))
+    .where(eq(stories.id, storyId))
+    .limit(1);
+  
+  return result.length > 0 ? result[0] : null;
+}
+
+export async function updateStory(storyId: number, updates: Partial<InsertStory>) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  
+  await db.update(stories).set(updates).where(eq(stories.id, storyId));
+}
+
+export async function deleteStory(storyId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  
+  await db.delete(stories).where(eq(stories.id, storyId));
+}
+
+// Panel queries
+export async function createPanel(panel: InsertPanel) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  
+  const result = await db.insert(panels).values(panel);
+  return result;
+}
+
+export async function getPanelsByStoryId(storyId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  
+  const result = await db
+    .select({
+      id: panels.id,
+      storyId: panels.storyId,
+      userId: panels.userId,
+      panelNumber: panels.panelNumber,
+      textContent: panels.textContent,
+      imageUrl: panels.imageUrl,
+      imageKey: panels.imageKey,
+      createdAt: panels.createdAt,
+      userName: users.name,
+    })
+    .from(panels)
+    .leftJoin(users, eq(panels.userId, users.id))
+    .where(eq(panels.storyId, storyId))
+    .orderBy(panels.panelNumber);
+  
+  return result;
+}
+
+export async function getNextPanelNumber(storyId: number): Promise<number> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  
+  const result = await db
+    .select({ maxPanel: sql<number>`COALESCE(MAX(${panels.panelNumber}), 0)` })
+    .from(panels)
+    .where(eq(panels.storyId, storyId));
+  
+  return (result[0]?.maxPanel ?? 0) + 1;
+}
+
+export async function getPanelsByUserId(userId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  
+  const result = await db
+    .select({
+      id: panels.id,
+      storyId: panels.storyId,
+      storyTitle: stories.title,
+      panelNumber: panels.panelNumber,
+      textContent: panels.textContent,
+      imageUrl: panels.imageUrl,
+      createdAt: panels.createdAt,
+    })
+    .from(panels)
+    .leftJoin(stories, eq(panels.storyId, stories.id))
+    .where(eq(panels.userId, userId))
+    .orderBy(desc(panels.createdAt));
+  
+  return result;
+}
+
+export async function deletePanel(panelId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  
+  await db.delete(panels).where(eq(panels.id, panelId));
+}
+
+// Rate limiting queries
+export async function getDailySubmissionCount(userId: number, dateStr: string): Promise<number> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  
+  const result = await db
+    .select()
+    .from(dailyPanelSubmissions)
+    .where(
+      and(
+        eq(dailyPanelSubmissions.userId, userId),
+        sql`${dailyPanelSubmissions.submissionDate} = ${dateStr}`
+      )
+    )
+    .limit(1);
+  
+  return result.length > 0 ? result[0].count : 0;
+}
+
+export async function incrementDailySubmissionCount(userId: number, dateStr: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  
+  const existing = await db
+    .select()
+    .from(dailyPanelSubmissions)
+    .where(
+      and(
+        eq(dailyPanelSubmissions.userId, userId),
+        sql`${dailyPanelSubmissions.submissionDate} = ${dateStr}`
+      )
+    )
+    .limit(1);
+  
+  if (existing.length > 0) {
+    await db
+      .update(dailyPanelSubmissions)
+      .set({ count: existing[0].count + 1 })
+      .where(eq(dailyPanelSubmissions.id, existing[0].id));
+  } else {
+    await db.insert(dailyPanelSubmissions).values({
+      userId,
+      submissionDate: sql`${dateStr}`,
+      count: 1,
+    });
+  }
+}

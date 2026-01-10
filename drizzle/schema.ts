@@ -1,17 +1,10 @@
-import { int, mysqlEnum, mysqlTable, text, timestamp, varchar } from "drizzle-orm/mysql-core";
+import { int, mysqlEnum, mysqlTable, text, timestamp, varchar, date, index } from "drizzle-orm/mysql-core";
 
 /**
  * Core user table backing auth flow.
- * Extend this file with additional tables as your product grows.
- * Columns use camelCase to match both database fields and generated types.
  */
 export const users = mysqlTable("users", {
-  /**
-   * Surrogate primary key. Auto-incremented numeric value managed by the database.
-   * Use this for relations between tables.
-   */
   id: int("id").autoincrement().primaryKey(),
-  /** Manus OAuth identifier (openId) returned from the OAuth callback. Unique per user. */
   openId: varchar("openId", { length: 64 }).notNull().unique(),
   name: text("name"),
   email: varchar("email", { length: 320 }),
@@ -25,4 +18,58 @@ export const users = mysqlTable("users", {
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 
-// TODO: Add your tables here
+/**
+ * Comic stories that users collaborate on
+ */
+export const stories = mysqlTable("stories", {
+  id: int("id").autoincrement().primaryKey(),
+  title: varchar("title", { length: 255 }).notNull(),
+  description: text("description"),
+  creatorId: int("creatorId").notNull().references(() => users.id),
+  status: mysqlEnum("status", ["active", "completed", "archived"]).default("active").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type Story = typeof stories.$inferSelect;
+export type InsertStory = typeof stories.$inferInsert;
+
+/**
+ * Individual comic panels within stories
+ * panelNumber ensures sequential ordering within each story
+ */
+export const panels = mysqlTable("panels", {
+  id: int("id").autoincrement().primaryKey(),
+  storyId: int("storyId").notNull().references(() => stories.id, { onDelete: "cascade" }),
+  userId: int("userId").notNull().references(() => users.id),
+  panelNumber: int("panelNumber").notNull(),
+  textContent: text("textContent").notNull(),
+  imageUrl: text("imageUrl").notNull(),
+  imageKey: text("imageKey").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  storyIdIdx: index("storyId_idx").on(table.storyId),
+  userIdIdx: index("userId_idx").on(table.userId),
+}));
+
+export type Panel = typeof panels.$inferSelect;
+export type InsertPanel = typeof panels.$inferInsert;
+
+/**
+ * Track daily panel submissions for rate limiting
+ * Each user can submit up to 10 panels per day
+ */
+export const dailyPanelSubmissions = mysqlTable("dailyPanelSubmissions", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull().references(() => users.id),
+  submissionDate: date("submissionDate").notNull(),
+  count: int("count").default(0).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  userDateIdx: index("user_date_idx").on(table.userId, table.submissionDate),
+}));
+
+export type DailyPanelSubmission = typeof dailyPanelSubmissions.$inferSelect;
+export type InsertDailyPanelSubmission = typeof dailyPanelSubmissions.$inferInsert;
