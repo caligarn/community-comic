@@ -16,7 +16,6 @@ export default function Home() {
   const [createPanelOpen, setCreatePanelOpen] = useState(false);
   const [contributorName, setContributorName] = useState("");
   const [textContent, setTextContent] = useState("");
-  const [imagePrompt, setImagePrompt] = useState("");
 
   // For simplicity, we'll use the first story or create one
   const { data: stories, refetch: refetchStories } = trpc.stories.list.useQuery();
@@ -37,7 +36,6 @@ export default function Home() {
       setCreatePanelOpen(false);
       setContributorName("");
       setTextContent("");
-      setImagePrompt("");
       refetchPanels();
     },
     onError: (error) => {
@@ -62,16 +60,11 @@ export default function Home() {
       toast.error("Please enter text content for the panel");
       return;
     }
-    if (!imagePrompt.trim()) {
-      toast.error("Please enter an image prompt");
-      return;
-    }
 
     createPanelMutation.mutate({
       storyId: stories?.[0]?.id || 1,
       contributorName,
       textContent,
-      imagePrompt,
     });
   };
 
@@ -196,9 +189,23 @@ export default function Home() {
           <DialogHeader>
             <DialogTitle>Add Panel to Comic</DialogTitle>
             <DialogDescription>
-              Create a new panel with your name, text, and an AI-generated image. Your panel will be added to the comic story.
+              Create a new panel with your name and text. An image will be automatically generated in comic book style based on your text and previous panels.
             </DialogDescription>
           </DialogHeader>
+
+          {/* Show previous panels context */}
+          {panels && panels.length > 0 && (
+            <div className="bg-muted/50 rounded-lg p-3 mb-4">
+              <p className="text-xs font-semibold text-muted-foreground mb-2">Previous panels for context:</p>
+              <div className="space-y-1">
+                {panels.slice(-3).map((panel) => (
+                  <p key={panel.id} className="text-xs text-muted-foreground">
+                    <span className="font-medium">Panel {panel.panelNumber}:</span> {panel.textContent.slice(0, 80)}{panel.textContent.length > 80 ? '...' : ''}
+                  </p>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="space-y-4 py-4">
             <div className="space-y-2">
@@ -214,23 +221,13 @@ export default function Home() {
               <Label htmlFor="textContent">Panel Text</Label>
               <Textarea
                 id="textContent"
-                placeholder="Enter dialogue, narration, or captions for this panel..."
+                placeholder="Enter dialogue, narration, or scene description for this panel..."
                 value={textContent}
                 onChange={(e) => setTextContent(e.target.value)}
-                rows={4}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="imagePrompt">Image Prompt</Label>
-              <Textarea
-                id="imagePrompt"
-                placeholder="Describe the scene you want to generate (e.g., 'A superhero flying over a city at sunset')..."
-                value={imagePrompt}
-                onChange={(e) => setImagePrompt(e.target.value)}
-                rows={3}
+                rows={5}
               />
               <p className="text-xs text-muted-foreground">
-                AI will generate artwork based on this description using Flux Schnell
+                AI will automatically generate comic book style artwork based on your text and previous panels
               </p>
             </div>
           </div>

@@ -45,3 +45,12 @@
 - [x] Add name input field to panel creation form
 - [x] Update admin panel to work with anonymous contributions
 - [x] Test new image generation and gallery interface
+
+## New Requirements - Context-Aware Image Generation
+- [x] Remove separate image prompt field from panel creation
+- [x] Automatically generate images from text content
+- [x] Add "comic book style" to all image generation prompts
+- [x] Include previous panel context in image generation for narrative continuity
+- [x] Update backend to fetch previous panels and build contextual prompt
+- [x] Update frontend to remove imagePrompt input field
+- [x] Show previous panel context in the creation dialog

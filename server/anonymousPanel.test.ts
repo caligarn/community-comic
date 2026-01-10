@@ -48,7 +48,6 @@ describe("Anonymous Panel Creation", () => {
       storyId,
       contributorName: "John Doe",
       textContent: "This is a test panel with some dialogue",
-      imagePrompt: "A superhero standing on a rooftop",
     };
 
     // Validate input structure
@@ -56,6 +55,5 @@ describe("Anonymous Panel Creation", () => {
     expect(input.contributorName.length).toBeGreaterThan(0);
     expect(input.contributorName.length).toBeLessThanOrEqual(255);
     expect(input.textContent).toBeTruthy();
-    expect(input.imagePrompt).toBeTruthy();
   });
 });

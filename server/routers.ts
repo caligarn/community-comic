@@ -115,7 +115,6 @@ export const appRouter = router({
         storyId: z.number(),
         contributorName: z.string().min(1).max(255),
         textContent: z.string().min(1),
-        imagePrompt: z.string().min(1),
       }))
       .mutation(async ({ ctx, input }) => {
         // Verify story exists
@@ -124,10 +123,27 @@ export const appRouter = router({
           throw new TRPCError({ code: 'NOT_FOUND', message: 'Story not found' });
         }
 
+        // Get previous panels for context
+        const previousPanels = await db.getPanelsByStoryId(input.storyId);
+        const lastThreePanels = previousPanels.slice(-3);
+        
+        // Build context-aware prompt
+        let imagePrompt = "Comic book style illustration. ";
+        
+        if (lastThreePanels.length > 0) {
+          imagePrompt += "Previous panels: ";
+          lastThreePanels.forEach((panel, idx) => {
+            imagePrompt += `Panel ${panel.panelNumber}: ${panel.textContent}. `;
+          });
+          imagePrompt += "Now showing: ";
+        }
+        
+        imagePrompt += input.textContent;
+
         // Generate image using fal.ai Flux Schnell
         const falResult = await fal.subscribe("fal-ai/flux/schnell", {
           input: {
-            prompt: input.imagePrompt,
+            prompt: imagePrompt,
             num_inference_steps: 4,
             num_images: 1,
           },
