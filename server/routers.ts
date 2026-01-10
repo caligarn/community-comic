@@ -4,7 +4,12 @@ import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, protectedProcedure, router } from "./_core/trpc";
-import { generateImage } from "./_core/imageGeneration";
+import { fal } from "@fal-ai/client";
+
+// Configure fal.ai client
+fal.config({
+  credentials: process.env.FAL_KEY
+});
 import { nanoid } from "nanoid";
 import { storagePut } from "./storage";
 import * as db from "./db";
@@ -105,47 +110,42 @@ export const appRouter = router({
         };
       }),
 
-    create: protectedProcedure
+    create: publicProcedure
       .input(z.object({
         storyId: z.number(),
+        contributorName: z.string().min(1).max(255),
         textContent: z.string().min(1),
         imagePrompt: z.string().min(1),
       }))
       .mutation(async ({ ctx, input }) => {
-        // Check rate limit
-        const today = new Date().toISOString().split('T')[0];
-        const submissionCount = await db.getDailySubmissionCount(ctx.user.id, today);
-        
-        if (submissionCount >= 10) {
-          throw new TRPCError({
-            code: 'TOO_MANY_REQUESTS',
-            message: 'Daily panel limit reached (10 panels per day)',
-          });
-        }
-
         // Verify story exists
         const story = await db.getStoryById(input.storyId);
         if (!story) {
           throw new TRPCError({ code: 'NOT_FOUND', message: 'Story not found' });
         }
 
-        // Generate image
-        const imageResult = await generateImage({
-          prompt: input.imagePrompt,
+        // Generate image using fal.ai Flux Schnell
+        const falResult = await fal.subscribe("fal-ai/flux/schnell", {
+          input: {
+            prompt: input.imagePrompt,
+            num_inference_steps: 4,
+            num_images: 1,
+          },
+          timeout: 60000,
         });
         
-        if (!imageResult.url) {
+        if (!falResult.data?.images?.[0]?.url) {
           throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Failed to generate image' });
         }
 
         // Download and re-upload to our S3 for persistence
-        const imageResponse = await fetch(imageResult.url);
+        const imageResponse = await fetch(falResult.data.images[0].url);
         if (!imageResponse.ok) {
           throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Failed to download generated image' });
         }
         
         const imageBuffer = Buffer.from(await imageResponse.arrayBuffer());
-        const imageKey = `panels/${ctx.user.id}/${nanoid()}.png`;
+        const imageKey = `panels/${nanoid()}.png`;
         const storageResult = await storagePut(imageKey, imageBuffer, 'image/png');
         const persistentUrl = storageResult.url;
 
@@ -155,15 +155,13 @@ export const appRouter = router({
         // Create panel
         const result = await db.createPanel({
           storyId: input.storyId,
-          userId: ctx.user.id,
+          userId: ctx.user?.id || null,
+          contributorName: input.contributorName,
           panelNumber,
           textContent: input.textContent,
           imageUrl: persistentUrl,
           imageKey,
         });
-
-        // Increment rate limit counter
-        await db.incrementDailySubmissionCount(ctx.user.id, today);
 
         return {
           id: Number((result as any).insertId),

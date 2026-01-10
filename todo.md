@@ -31,4 +31,17 @@
 - [x] Write vitest tests for rate limiting logic
 - [x] Write vitest tests for panel ordering
 - [x] Test AI image generation integration
-- [ ] Create checkpoint for deployment
+- [x] Create checkpoint for deployment
+
+## New Requirements - Anonymous Access & Redesign
+- [x] Remove authentication requirement for panel creation
+- [x] Add contributor name field to panels table
+- [x] Integrate fal.ai Flux Schnell API for image generation
+- [x] Request fal.ai API key from user
+- [x] Update backend to use Flux Schnell instead of built-in image generation
+- [x] Remove rate limiting (no longer needed without user accounts)
+- [x] Redesign frontend as comic book page gallery view
+- [x] Implement page turning functionality (6 panels per page)
+- [x] Add name input field to panel creation form
+- [x] Update admin panel to work with anonymous contributions
+- [x] Test new image generation and gallery interface

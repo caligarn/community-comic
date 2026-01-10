@@ -1,11 +1,7 @@
-import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { getLoginUrl } from "@/const";
+import { Card } from "@/components/ui/card";
 import { trpc } from "@/lib/trpc";
-import { BookOpen, Plus, Loader2 } from "lucide-react";
-import { Link } from "wouter";
+import { BookOpen, Loader2, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -13,35 +9,88 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 
-export default function Home() {
-  const { user, isAuthenticated } = useAuth();
-  const [createDialogOpen, setCreateDialogOpen] = useState(false);
-  const [newStoryTitle, setNewStoryTitle] = useState("");
-  const [newStoryDescription, setNewStoryDescription] = useState("");
+const PANELS_PER_PAGE = 6;
 
-  const { data: stories, isLoading, refetch } = trpc.stories.list.useQuery();
+export default function Home() {
+  const [currentPage, setCurrentPage] = useState(0);
+  const [createPanelOpen, setCreatePanelOpen] = useState(false);
+  const [contributorName, setContributorName] = useState("");
+  const [textContent, setTextContent] = useState("");
+  const [imagePrompt, setImagePrompt] = useState("");
+
+  // For simplicity, we'll use the first story or create one
+  const { data: stories, refetch: refetchStories } = trpc.stories.list.useQuery();
+  const { data: panels, isLoading: panelsLoading, refetch: refetchPanels } = trpc.panels.listByStory.useQuery(
+    { storyId: stories?.[0]?.id || 1 },
+    { enabled: !!stories?.[0]?.id }
+  );
+
   const createStoryMutation = trpc.stories.create.useMutation({
     onSuccess: () => {
-      toast.success("Story created successfully!");
-      setCreateDialogOpen(false);
-      setNewStoryTitle("");
-      setNewStoryDescription("");
-      refetch();
-    },
-    onError: (error) => {
-      toast.error(error.message || "Failed to create story");
+      refetchStories();
     },
   });
 
-  const handleCreateStory = () => {
-    if (!newStoryTitle.trim()) {
-      toast.error("Please enter a story title");
+  const createPanelMutation = trpc.panels.create.useMutation({
+    onSuccess: () => {
+      toast.success("Panel created successfully!");
+      setCreatePanelOpen(false);
+      setContributorName("");
+      setTextContent("");
+      setImagePrompt("");
+      refetchPanels();
+    },
+    onError: (error) => {
+      toast.error(error.message || "Failed to create panel");
+    },
+  });
+
+  // Create default story if none exists
+  if (stories && stories.length === 0 && !createStoryMutation.isPending) {
+    createStoryMutation.mutate({
+      title: "Community Comic Story",
+      description: "A collaborative comic created by the community",
+    });
+  }
+
+  const handleCreatePanel = () => {
+    if (!contributorName.trim()) {
+      toast.error("Please enter your name");
       return;
     }
-    createStoryMutation.mutate({
-      title: newStoryTitle,
-      description: newStoryDescription,
+    if (!textContent.trim()) {
+      toast.error("Please enter text content for the panel");
+      return;
+    }
+    if (!imagePrompt.trim()) {
+      toast.error("Please enter an image prompt");
+      return;
+    }
+
+    createPanelMutation.mutate({
+      storyId: stories?.[0]?.id || 1,
+      contributorName,
+      textContent,
+      imagePrompt,
     });
+  };
+
+  const totalPages = panels ? Math.ceil(panels.length / PANELS_PER_PAGE) : 0;
+  const currentPanels = panels?.slice(
+    currentPage * PANELS_PER_PAGE,
+    (currentPage + 1) * PANELS_PER_PAGE
+  ) || [];
+
+  const goToNextPage = () => {
+    if (currentPage < totalPages - 1) {
+      setCurrentPage(currentPage + 1);
+    }
+  };
+
+  const goToPrevPage = () => {
+    if (currentPage > 0) {
+      setCurrentPage(currentPage - 1);
+    }
   };
 
   return (
@@ -53,137 +102,149 @@ export default function Home() {
             <BookOpen className="h-8 w-8 text-primary" />
             <h1 className="text-2xl font-bold text-card-foreground">Community Comic</h1>
           </div>
-          <div className="flex items-center gap-3">
-            {isAuthenticated ? (
-              <>
-                <span className="text-sm text-muted-foreground">Welcome, {user?.name || "User"}</span>
-                {user?.role === 'admin' && (
-                  <Button variant="outline" asChild>
-                    <Link href="/admin">Admin Panel</Link>
-                  </Button>
-                )}
-                <Button onClick={() => setCreateDialogOpen(true)}>
-                  <Plus className="h-4 w-4 mr-2" />
-                  New Story
-                </Button>
-              </>
-            ) : (
-              <Button asChild>
-                <a href={getLoginUrl()}>Sign In</a>
-              </Button>
-            )}
-          </div>
+          <Button onClick={() => setCreatePanelOpen(true)}>
+            <Plus className="h-4 w-4 mr-2" />
+            Add Panel
+          </Button>
         </div>
       </header>
 
-      {/* Hero Section */}
-      <section className="bg-gradient-to-b from-primary/10 to-background py-16">
-        <div className="container text-center">
-          <h2 className="text-4xl font-bold mb-4 text-foreground">Collaborative Comic Storytelling</h2>
-          <p className="text-xl text-muted-foreground max-w-2xl mx-auto mb-8">
-            Join a community of creators building evolving comic narratives together. Add panels with AI-generated artwork to ongoing stories.
-          </p>
-          {!isAuthenticated && (
-            <Button size="lg" asChild>
-              <a href={getLoginUrl()}>Get Started</a>
-            </Button>
-          )}
-        </div>
-      </section>
-
-      {/* Stories Grid */}
-      <main className="container py-12 flex-1">
-        <div className="flex items-center justify-between mb-8">
-          <h3 className="text-2xl font-semibold text-foreground">Ongoing Stories</h3>
-        </div>
-
-        {isLoading ? (
-          <div className="flex items-center justify-center py-20">
+      {/* Main Content - Comic Book Page */}
+      <main className="container py-8 flex-1 flex flex-col">
+        {panelsLoading ? (
+          <div className="flex items-center justify-center flex-1">
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
           </div>
-        ) : stories && stories.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {stories.map((story) => (
-              <Link key={story.id} href={`/story/${story.id}`}>
-                <Card className="hover:shadow-lg transition-shadow cursor-pointer h-full">
-                  <CardHeader>
-                    <div className="flex items-start justify-between gap-2">
-                      <CardTitle className="text-lg line-clamp-2">{story.title}</CardTitle>
-                      <Badge variant={story.status === 'active' ? 'default' : 'secondary'}>
-                        {story.status}
-                      </Badge>
+        ) : currentPanels.length > 0 ? (
+          <div className="flex-1 flex flex-col">
+            {/* Comic Page */}
+            <Card className="flex-1 p-8 bg-card shadow-2xl">
+              <div className="grid grid-cols-2 gap-6 h-full">
+                {currentPanels.map((panel) => (
+                  <div key={panel.id} className="flex flex-col border-2 border-border rounded-lg overflow-hidden bg-background">
+                    {/* Panel Image */}
+                    <div className="relative aspect-[4/3] bg-muted">
+                      <img
+                        src={panel.imageUrl}
+                        alt={`Panel ${panel.panelNumber}`}
+                        className="w-full h-full object-cover"
+                      />
+                      <div className="absolute top-2 left-2 bg-background/90 px-2 py-1 rounded text-xs font-bold">
+                        #{panel.panelNumber}
+                      </div>
                     </div>
-                    <CardDescription className="line-clamp-2">
-                      {story.description || "No description provided"}
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="text-sm text-muted-foreground">
-                      <p>Created by: {story.creatorName || "Unknown"}</p>
-                      <p className="mt-1">{story.panelCount} panel{story.panelCount !== 1 ? 's' : ''}</p>
+                    {/* Panel Text */}
+                    <div className="p-4 bg-background flex-1 flex flex-col">
+                      <p className="text-sm text-foreground mb-2 flex-1">{panel.textContent}</p>
+                      <p className="text-xs text-muted-foreground italic">
+                        by {panel.contributorName || panel.userName || "Anonymous"}
+                      </p>
                     </div>
-                  </CardContent>
-                  <CardFooter>
-                    <Button variant="outline" className="w-full">
-                      View Story
-                    </Button>
-                  </CardFooter>
-                </Card>
-              </Link>
-            ))}
+                  </div>
+                ))}
+                {/* Empty slots if less than 6 panels */}
+                {currentPanels.length < PANELS_PER_PAGE &&
+                  Array.from({ length: PANELS_PER_PAGE - currentPanels.length }).map((_, i) => (
+                    <div key={`empty-${i}`} className="border-2 border-dashed border-border rounded-lg flex items-center justify-center bg-muted/20">
+                      <p className="text-muted-foreground text-sm">Empty slot</p>
+                    </div>
+                  ))}
+              </div>
+            </Card>
+
+            {/* Page Navigation */}
+            <div className="flex items-center justify-center gap-4 mt-6">
+              <Button
+                variant="outline"
+                size="icon"
+                onClick={goToPrevPage}
+                disabled={currentPage === 0}
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </Button>
+              <span className="text-sm text-muted-foreground">
+                Page {currentPage + 1} of {Math.max(1, totalPages)}
+              </span>
+              <Button
+                variant="outline"
+                size="icon"
+                onClick={goToNextPage}
+                disabled={currentPage >= totalPages - 1}
+              >
+                <ChevronRight className="h-4 w-4" />
+              </Button>
+            </div>
           </div>
         ) : (
-          <div className="text-center py-20">
-            <BookOpen className="h-16 w-16 text-muted-foreground mx-auto mb-4" />
-            <h4 className="text-xl font-semibold mb-2 text-foreground">No stories yet</h4>
-            <p className="text-muted-foreground mb-6">Be the first to create a collaborative comic story!</p>
-            {isAuthenticated && (
-              <Button onClick={() => setCreateDialogOpen(true)}>
+          <div className="flex-1 flex items-center justify-center">
+            <div className="text-center">
+              <BookOpen className="h-16 w-16 text-muted-foreground mx-auto mb-4" />
+              <h4 className="text-xl font-semibold mb-2 text-foreground">No panels yet</h4>
+              <p className="text-muted-foreground mb-6">Be the first to add a panel to this comic!</p>
+              <Button onClick={() => setCreatePanelOpen(true)}>
                 <Plus className="h-4 w-4 mr-2" />
-                Create First Story
+                Add First Panel
               </Button>
-            )}
+            </div>
           </div>
         )}
       </main>
 
-      {/* Create Story Dialog */}
-      <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
-        <DialogContent>
+      {/* Create Panel Dialog */}
+      <Dialog open={createPanelOpen} onOpenChange={setCreatePanelOpen}>
+        <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Create New Story</DialogTitle>
+            <DialogTitle>Add Panel to Comic</DialogTitle>
             <DialogDescription>
-              Start a new collaborative comic story. Other users will be able to add panels to continue the narrative.
+              Create a new panel with your name, text, and an AI-generated image. Your panel will be added to the comic story.
             </DialogDescription>
           </DialogHeader>
+
           <div className="space-y-4 py-4">
             <div className="space-y-2">
-              <Label htmlFor="title">Story Title</Label>
+              <Label htmlFor="contributorName">Your Name</Label>
               <Input
-                id="title"
-                placeholder="Enter a captivating title..."
-                value={newStoryTitle}
-                onChange={(e) => setNewStoryTitle(e.target.value)}
+                id="contributorName"
+                placeholder="Enter your name..."
+                value={contributorName}
+                onChange={(e) => setContributorName(e.target.value)}
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="description">Description (Optional)</Label>
+              <Label htmlFor="textContent">Panel Text</Label>
               <Textarea
-                id="description"
-                placeholder="Describe the story premise or setting..."
-                value={newStoryDescription}
-                onChange={(e) => setNewStoryDescription(e.target.value)}
+                id="textContent"
+                placeholder="Enter dialogue, narration, or captions for this panel..."
+                value={textContent}
+                onChange={(e) => setTextContent(e.target.value)}
                 rows={4}
               />
             </div>
+            <div className="space-y-2">
+              <Label htmlFor="imagePrompt">Image Prompt</Label>
+              <Textarea
+                id="imagePrompt"
+                placeholder="Describe the scene you want to generate (e.g., 'A superhero flying over a city at sunset')..."
+                value={imagePrompt}
+                onChange={(e) => setImagePrompt(e.target.value)}
+                rows={3}
+              />
+              <p className="text-xs text-muted-foreground">
+                AI will generate artwork based on this description using Flux Schnell
+              </p>
+            </div>
           </div>
+
           <DialogFooter>
-            <Button variant="outline" onClick={() => setCreateDialogOpen(false)}>
+            <Button variant="outline" onClick={() => setCreatePanelOpen(false)}>
               Cancel
             </Button>
-            <Button onClick={handleCreateStory} disabled={createStoryMutation.isPending}>
-              {createStoryMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-              Create Story
+            <Button
+              onClick={handleCreatePanel}
+              disabled={createPanelMutation.isPending}
+            >
+              {createPanelMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              {createPanelMutation.isPending ? "Creating Panel..." : "Create Panel"}
             </Button>
           </DialogFooter>
         </DialogContent>

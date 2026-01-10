@@ -176,6 +176,7 @@ export async function getPanelsByStoryId(storyId: number) {
       id: panels.id,
       storyId: panels.storyId,
       userId: panels.userId,
+      contributorName: panels.contributorName,
       panelNumber: panels.panelNumber,
       textContent: panels.textContent,
       imageUrl: panels.imageUrl,

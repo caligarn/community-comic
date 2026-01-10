@@ -41,7 +41,8 @@ export type InsertStory = typeof stories.$inferInsert;
 export const panels = mysqlTable("panels", {
   id: int("id").autoincrement().primaryKey(),
   storyId: int("storyId").notNull().references(() => stories.id, { onDelete: "cascade" }),
-  userId: int("userId").notNull().references(() => users.id),
+  userId: int("userId").references(() => users.id),
+  contributorName: varchar("contributorName", { length: 255 }),
   panelNumber: int("panelNumber").notNull(),
   textContent: text("textContent").notNull(),
   imageUrl: text("imageUrl").notNull(),
@@ -50,7 +51,6 @@ export const panels = mysqlTable("panels", {
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (table) => ({
   storyIdIdx: index("storyId_idx").on(table.storyId),
-  userIdIdx: index("userId_idx").on(table.userId),
 }));
 
 export type Panel = typeof panels.$inferSelect;

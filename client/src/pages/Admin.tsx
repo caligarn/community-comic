@@ -239,19 +239,19 @@ export default function Admin() {
                     {panels.map((panel) => (
                       <Card key={panel.id}>
                         <CardContent className="p-4">
-                          <div className="flex gap-4">
-                            <img
-                              src={panel.imageUrl}
-                              alt={`Panel ${panel.panelNumber}`}
-                              className="w-32 h-32 object-cover rounded"
-                            />
-                            <div className="flex-1">
-                              <div className="flex items-center gap-2 mb-2">
-                                <Badge variant="outline">Panel {panel.panelNumber}</Badge>
-                                <span className="text-sm text-muted-foreground">
-                                  by {panel.userName || "Anonymous"}
-                                </span>
-                              </div>
+                            <div className="flex gap-4">
+                              <img
+                                src={panel.imageUrl}
+                                alt={`Panel ${panel.panelNumber}`}
+                                className="w-32 h-32 object-cover rounded"
+                              />
+                              <div className="flex-1">
+                                <div className="flex items-center gap-2 mb-2">
+                                  <Badge variant="outline">Panel {panel.panelNumber}</Badge>
+                                  <span className="text-sm text-muted-foreground">
+                                    by {panel.contributorName || panel.userName || "Anonymous"}
+                                  </span>
+                                </div>
                               <p className="text-sm text-foreground line-clamp-3">{panel.textContent}</p>
                               <p className="text-xs text-muted-foreground mt-2">
                                 {new Date(panel.createdAt).toLocaleString()}
